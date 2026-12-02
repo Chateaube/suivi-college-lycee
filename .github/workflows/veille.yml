@@ -1,0 +1,29 @@
+# Garde le projet Supabase gratuit actif : une lecture tous les 3 jours (Supabase met en pause un projet
+# gratuit sans activité pendant 7 jours). Le 1er de chaque mois, un petit fichier est mis à jour pour que
+# GitHub ne désactive pas cette tâche (il le fait après 60 jours sans changement dans un dépôt public).
+name: Veille Supabase
+on:
+  schedule:
+    - cron: "23 5 */3 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lire la base
+        run: |
+          URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' config.js)
+          CLE=$(grep -oP 'supabaseCle:\s*"\K[^"]+' config.js)
+          test -n "$URL" || { echo "Site pas encore relié à Supabase"; exit 0; }
+          curl -fsS "$URL/rest/v1/veille?select=id" -H "apikey: $CLE" -H "Authorization: Bearer $CLE"
+      - name: Garder la tâche active
+        run: |
+          if [ "$(date +%d)" -le 03 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            date -u +%F > .github/derniere-veille.txt
+            git config user.name "veille"; git config user.email "veille@users.noreply.github.com"
+            git add .github/derniere-veille.txt
+            git commit -m "Veille mensuelle" && git push || true
+          fi
